@@ -8,6 +8,7 @@ import * as coingeckoService from '../services/coingeckoService'
 import * as priceService from '../services/priceService'
 import * as wknService from '../services/wknService'
 import * as onvistaService from '../services/onvistaService'
+import * as ledgerService from '../services/ledgerService'
 import { bondIdentifier } from '../../shared/bonds'
 import type { DisplayClass } from '../../shared/displayClass'
 import type {
@@ -23,8 +24,9 @@ export function registerPositionsHandlers(): void {
   handle('cashHistory:list', () => cashBalanceRepo.listAll())
 
   handle('positions:create', async (_event, input: NewPosition) => {
-    const position = positionsRepo.createPosition(input)
-    cashBalanceService.recordBalanceChange(null, position, 'MANUAL')
+    const created = positionsRepo.createPosition(input)
+    cashBalanceService.recordBalanceChange(null, created, 'MANUAL')
+    const position = ledgerService.absorbIntoExisting(created)
     await priceService.ensureHistoricalData(position)
     return position
   })
@@ -33,8 +35,11 @@ export function registerPositionsHandlers(): void {
     // Den alten Stand VOR dem Schreiben lesen: nur so lässt sich erkennen, ob sich am Kontostand
     // eines Guthabens etwas geändert hat oder nur Name oder Notiz.
     const before = positionsRepo.getPositionById(input.id)
-    const position = positionsRepo.updatePosition(input)
-    cashBalanceService.recordBalanceChange(before, position, 'MANUAL')
+    const updated = positionsRepo.updatePosition(input)
+    cashBalanceService.recordBalanceChange(before, updated, 'MANUAL')
+    // Ein nachgetragener Kaufpreis oder ein korrigiertes Kürzel kann die Position zum Zwilling
+    // einer bestehenden machen - dann gleich zusammenführen.
+    const position = ledgerService.absorbIntoExisting(updated)
     await priceService.ensureHistoricalData(position)
     return position
   })

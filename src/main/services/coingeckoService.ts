@@ -35,7 +35,10 @@ export interface HistoricalPricePoint {
  * `market_chart` nur für die letzten 365 Tage (HTTP 401 darüber hinaus) - wird deshalb
  * automatisch gekappt; für ältere Zeiträume greift die Einstandspreis-Schätzung im Chart.
  */
-export async function getHistoricalPricesEur(coinId: string, fromDate: string): Promise<HistoricalPricePoint[]> {
+export async function getHistoricalPricesEur(
+  coinId: string,
+  fromDate: string
+): Promise<HistoricalPricePoint[]> {
   const fromMs = new Date(fromDate).getTime()
   const requestedDays = Math.ceil((Date.now() - fromMs) / DAY_MS) + 1
   const days = Math.max(1, Math.min(FREE_TIER_MAX_DAYS, requestedDays))
@@ -50,7 +53,27 @@ export async function getHistoricalPricesEur(coinId: string, fromDate: string): 
   for (const [ts, price] of data.prices ?? []) {
     byDate.set(new Date(ts).toISOString().slice(0, 10), price)
   }
-  return [...byDate.entries()].map(([date, price]) => ({ date, price })).sort((a, b) => a.date.localeCompare(b.date))
+  return [...byDate.entries()]
+    .map(([date, price]) => ({ date, price }))
+    .sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/**
+ * Stundenkurse in EUR ab `fromMs`. CoinGecko liefert bei 2 bis 90 Tagen von selbst stündliche
+ * Punkte. Nur für Coins ohne Binance-Paar - Binance ist schneller und kennt kein Abruflimit.
+ */
+export async function getHourlyPricesEur(
+  coinId: string,
+  fromMs: number
+): Promise<{ ts: string; price: number }[]> {
+  const days = Math.max(2, Math.min(90, Math.ceil((Date.now() - fromMs) / DAY_MS)))
+  const url = `${COINGECKO_BASE}/coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=eur&days=${days}`
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`CoinGecko-Stundenkurse fehlgeschlagen: HTTP ${res.status}`)
+  const data = (await res.json()) as { prices?: [number, number][] }
+  return (data.prices ?? [])
+    .filter(([ts]) => ts >= fromMs)
+    .map(([ts, price]) => ({ ts: new Date(ts).toISOString(), price }))
 }
 
 export async function searchCoins(query: string): Promise<SymbolSearchResult[]> {

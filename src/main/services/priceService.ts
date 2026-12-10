@@ -12,6 +12,7 @@ import * as savingsPlanService from './savingsPlanService'
 import * as budgetBookingService from './budgetBookingService'
 import * as yahooService from './yahooService'
 import * as coingeckoService from './coingeckoService'
+import { usesCoinGecko } from '../../shared/priceSource'
 import * as binanceService from './binanceService'
 import * as fxService from './fxService'
 import * as onvistaService from './onvistaService'
@@ -96,6 +97,8 @@ async function resolveBondIdentifiers(): Promise<void> {
 const INTRADAY_DAYS = 8
 /** Häufiger als das lohnt der Abruf nicht: eine Stundenkerze ändert sich frühestens stündlich. */
 const INTRADAY_MIN_INTERVAL_MS = 30 * 60 * 1000
+/** Ab dieser Lücke zum letzten Stundenkurs gilt eine Reihe als ohne Stundenkurse. */
+const LIVE_POINT_GAP_MS = 2 * 60 * 60 * 1000
 const INTRADAY_FETCHED_AT_KEY = 'intraday_fetched_at'
 
 /**
@@ -119,14 +122,24 @@ async function ensureIntradayData(): Promise<void> {
     if (position.quantity <= 0) continue
     const identifier = position.identifier
     try {
-      if (position.assetClass === 'CRYPTO') {
+      if (usesCoinGecko(position)) {
         const symbol = position.symbol ?? identifier
-        const usdt = await binanceService.getHourlyPricesUsdt(symbol, fromMs)
-        if (usdt.length === 0) continue
+        const usdt = await binanceService.getHourlyPricesUsdt(symbol, fromMs).catch(() => [])
+        if (usdt.length > 0) {
+          intradayRepo.upsertIntradayPrices(
+            identifier,
+            'CRYPTO',
+            usdt.map((p) => ({ ...p, currency: 'USDT' }))
+          )
+          continue
+        }
+        // Kein Binance-Paar - etwa Liquid-Staking-Token wie mSOL. Ohne Stundenkurse rechnete der
+        // Tagesverlauf sie mit dem letzten Tageskurs, und die Linie sprang am Ende um über 1.000 €.
+        const eur = await coingeckoService.getHourlyPricesEur(identifier, fromMs)
         intradayRepo.upsertIntradayPrices(
           identifier,
           'CRYPTO',
-          usdt.map((p) => ({ ...p, currency: 'USDT' }))
+          eur.map((p) => ({ ...p, currency: 'EUR' }))
         )
         continue
       }
@@ -146,25 +159,45 @@ async function ensureIntradayData(): Promise<void> {
   settingsRepo.setRawSetting(INTRADAY_FETCHED_AT_KEY, new Date().toISOString())
 }
 
+/**
+ * Hält die Tageskurse aller Positionen lückenlos. Bisher wurde eine Reihe nur beim Anlegen oder
+ * Bearbeiten geholt und danach allein durch den Tagespunkt jedes Kursabrufs verlängert - für Tage,
+ * an denen die App zu war, fehlte deshalb jeder Kurs. Nach einer Woche Pause verglich die
+ * Gewinner/Verlierer-Liste "heute" mit dem Kurs von vor einer Woche (Bitcoin "-21 % heute"), und
+ * der Wertverlauf rechnete Werte ohne Stundenkurse mit diesem alten Kurs.
+ *
+ * Holt außerdem Reihen nach, die es noch gar nicht gibt (Abruf beim Anlegen fehlgeschlagen oder,
+ * wie bei den Krypto-ETPs, die falsche Quelle gefragt). ensureHistoricalData kehrt bei einer
+ * vollständigen, aktuellen Reihe sofort zurück - im Normalfall kostet das keinen Abruf.
+ */
+async function ensureCurrentHistories(): Promise<void> {
+  for (const position of positionsRepo.listPositions()) {
+    if (position.assetClass === 'CASH_OTHER' || !position.identifier) continue
+    if (position.quantity <= 0) continue
+    await ensureHistoricalData(position)
+  }
+}
+
 export async function refreshAll(): Promise<RefreshResult> {
   await resolveBondIdentifiers()
   await enrichBondPositions()
   await ensureIntradayData()
+  await ensureCurrentHistories()
   const identifiers = positionsRepo.listDistinctIdentifiers()
   // Einzelne Anleihen tragen ein "BOND:"-Präfix und gehen zu onvista, nicht zu Yahoo - siehe
   // shared/bonds.ts. Anleihen-ETFs sind davon nicht betroffen, die haben ein normales Kürzel.
   const bondIds = identifiers.filter((i) => isBondIdentifier(i.identifier)).map((i) => i.identifier)
   const stockEtfCommodityIds = identifiers
-    .filter((i) => i.assetClass === 'STOCK_ETF' || i.assetClass === 'COMMODITY')
+    .filter((i) => !usesCoinGecko(i))
     .filter((i) => !isBondIdentifier(i.identifier))
     .map((i) => i.identifier)
-  const cryptoIds = identifiers.filter((i) => i.assetClass === 'CRYPTO').map((i) => i.identifier)
+  const cryptoIds = identifiers.filter((i) => usesCoinGecko(i)).map((i) => i.identifier)
 
   const failedIdentifiers: string[] = []
   const now = new Date().toISOString()
   let updatedCount = 0
 
-  // Yahoo Finance: Aktien, ETFs, Rohstoffe - ein Batch-Call für alle Identifier dieser Klassen.
+  // Yahoo Finance: Aktien, ETFs, Rohstoffe und börsengehandelte Krypto-ETPs - ein Batch-Call.
   if (stockEtfCommodityIds.length > 0) {
     try {
       const quotes = await yahooService.getQuotes(stockEtfCommodityIds)
@@ -261,6 +294,15 @@ export async function refreshAll(): Promise<RefreshResult> {
     historicalRepo.upsertHistoricalPrices(entry.identifier, entry.assetClass, [
       { date: today, price: entry.price, currency: entry.currency }
     ])
+    // Werte ohne Stundenkurse (Altcoins ohne Binance-Paar, Schweizer ETPs, Anleihen) bekommen den
+    // eben geholten Kurs als Stundenpunkt. Sonst rechnete der Tagesverlauf sie bis Mitternacht mit
+    // dem gestrigen Schlusskurs, und am Ende sprang die Linie auf den echten Depotwert.
+    const latest = intradayRepo.latestIntradayTs(entry.identifier)
+    if (latest === null || Date.parse(now) - Date.parse(latest) > LIVE_POINT_GAP_MS) {
+      intradayRepo.upsertIntradayPrices(entry.identifier, entry.assetClass, [
+        { ts: now, price: entry.price, currency: entry.currency }
+      ])
+    }
   }
 
   await repairContradictedSeries()
@@ -550,11 +592,11 @@ async function repairContradictedSeries(): Promise<void> {
 }
 
 /**
- * Ab wann eine Kursreihe als aktuell genug gilt. Drei Tage Puffer, damit ein Wochenende oder
- * ein Feiertag ohne Handel nicht bei jedem Aufruf einen neuen Abruf auslöst.
+ * Ab wann eine Kursreihe als aktuell genug gilt. Bei Börsenwerten drei Tage Puffer, damit ein
+ * Wochenende oder ein Feiertag ohne Handel nicht bei jedem Aufruf einen neuen Abruf auslöst.
  */
-function staleBefore(): string {
-  return new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+function staleBefore(days = 3): string {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
 }
 
 /**
@@ -575,7 +617,12 @@ export async function ensureHistoricalData(
   const fromDate =
     fromDateOverride !== undefined && fromDateOverride < ownDate ? fromDateOverride : ownDate
   const alreadyCoveredFrom = historicalRepo.earliestHistoricalDate(position.identifier)
-  const alreadyCoveredTo = historicalRepo.latestHistoricalDate(position.identifier)
+  // Der jüngste Kurs VOR heute: den heutigen schreibt jeder Kursabruf selbst in die Reihe, er
+  // verdeckte sonst jedes Loch dahinter. War die App eine Woche zu, endete die Reihe davor beim
+  // letzten Öffnen - und "heute" wurde mit dem Kurs von vor einer Woche verglichen.
+  const alreadyCoveredTo =
+    historicalRepo.latestPriceBefore(position.identifier, new Date().toISOString().slice(0, 10))
+      ?.date ?? null
   // Nicht nur prüfen, ob die Reihe weit genug ZURÜCK reicht, sondern auch, ob sie bis fast
   // heute läuft. Vorher wurde eine einmal geholte Reihe nie wieder verlängert - sie endete
   // beim Abrufdatum. Für den Verlaufs-Chart fiel das nicht auf (er nutzt die Reihe nur vor dem
@@ -585,13 +632,15 @@ export async function ensureHistoricalData(
     alreadyCoveredFrom !== null &&
     alreadyCoveredFrom <= fromDate &&
     alreadyCoveredTo !== null &&
-    alreadyCoveredTo >= staleBefore()
+    // Krypto wird jeden Tag gehandelt, dort muss gestern da sein; bei Börsen genügt der letzte
+    // Handelstag vor dem Wochenende.
+    alreadyCoveredTo >= staleBefore(usesCoinGecko(position) ? 1 : 3)
   ) {
     return
   }
 
   try {
-    if (position.assetClass === 'CRYPTO') {
+    if (usesCoinGecko(position)) {
       const points = await cryptoHistory(position, fromDate)
       historicalRepo.upsertHistoricalPrices(
         position.identifier,

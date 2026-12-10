@@ -31,6 +31,8 @@ export function useCreatePosition() {
       queryClient.invalidateQueries({ queryKey: ['historical'] })
       // Ein neues Guthaben beginnt seinen Kontostands-Verlauf mit dem Anfangsstand.
       queryClient.invalidateQueries({ queryKey: ['cashHistory'] })
+      // Ein Kauf von etwas schon Vorhandenem wird zur Buchung der bestehenden Position.
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
     }
   })
 }
@@ -345,6 +347,10 @@ export function useRefreshPrices() {
       queryClient.invalidateQueries({ queryKey: ['priceCache'] })
       queryClient.invalidateQueries({ queryKey: ['fxRates'] })
       queryClient.invalidateQueries({ queryKey: ['snapshots'] })
+      // Der Abruf holt auch frische Stundenkurse und verlängert die Tagesreihen. Ohne Neuladen
+      // rechnete das Diagramm nach dem Start mit den Kursen der letzten Sitzung weiter: flache
+      // Linie bis zur Gegenwart, dann ein Sprung auf den eben abgerufenen Depotwert.
+      queryClient.invalidateQueries({ queryKey: ['historical'] })
       // refreshAll pflegt nebenbei Fondszusammensetzung + Anlageklassen-Einstufung mit.
       queryClient.invalidateQueries({ queryKey: ['etfComposition'] })
       queryClient.invalidateQueries({ queryKey: ['positions'] })

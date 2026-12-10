@@ -33,6 +33,9 @@ import {
   useSnapshots
 } from '../lib/queries'
 
+/** Kurse, die älter sind, gelten beim Öffnen als Stand einer früheren Sitzung. */
+const STALE_AFTER_MS = 15 * 60 * 1000
+
 type ChartKey = 'assetClass' | 'sector' | 'region' | 'cashType'
 type HeroKey = 'positions' | 'time'
 /** Alle Diagramme, die sich aufschlüsseln lassen. */
@@ -69,6 +72,9 @@ export function DashboardPage({
   // Nur ein einziger Platz für die Detailansicht: klickt man ein anderes Diagramm an, fällt das
   // vorherige dadurch automatisch auf seine Standardansicht zurück.
   const [drill, setDrill] = useState<{ key: DonutKey; label: string } | null>(null)
+  // Zeitpunkt des Öffnens: Stammt die jüngste Momentaufnahme von davor, sind alle Kurse von einer
+  // früheren Sitzung - dann zeigt der Verlauf erst nach dem Abruf etwas.
+  const [openedAt] = useState(() => Date.now())
 
   // Kurse automatisch aktualisieren, wenn auf diesen Tab gewechselt wird (mit Bremse gegen
   // API-Spam bei schnellem Hin- und Herklicken - siehe shouldAutoRefresh).
@@ -224,6 +230,11 @@ export function DashboardPage({
             onToggleExpand={toggleHero('time')}
             range={range}
             onRangeChange={setRange}
+            updating={
+              refreshPrices.isPending &&
+              (snapshots?.length ?? 0) > 0 &&
+              Date.parse(snapshots![snapshots!.length - 1].takenAt) < openedAt - STALE_AFTER_MS
+            }
           />
         </div>
       </div>

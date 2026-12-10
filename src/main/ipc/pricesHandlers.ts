@@ -6,6 +6,7 @@ import * as yahooService from '../services/yahooService'
 import * as coingeckoService from '../services/coingeckoService'
 import * as onvistaService from '../services/onvistaService'
 import { bondIsin } from '../../shared/bonds'
+import { usesCoinGecko } from '../../shared/priceSource'
 import type { DisplayClass } from '../../shared/displayClass'
 import type { SymbolQuote } from '../../shared/types'
 
@@ -38,11 +39,18 @@ export function registerPricesHandlers(): void {
       }
       const assetClass = kind
       if (assetClass === 'CRYPTO') {
-        const prices = await coingeckoService.getPricesEur(identifiers)
-        return prices.map(
-          (p) =>
-            ({ identifier: p.identifier, price: p.price, currency: 'EUR' }) satisfies SymbolQuote
+        const geckoIds = identifiers.filter((identifier) =>
+          usesCoinGecko({ assetClass, identifier })
         )
+        const exchangeIds = identifiers.filter((identifier) => !geckoIds.includes(identifier))
+        const prices = geckoIds.length > 0 ? await coingeckoService.getPricesEur(geckoIds) : []
+        return [
+          ...prices.map(
+            (p) =>
+              ({ identifier: p.identifier, price: p.price, currency: 'EUR' }) satisfies SymbolQuote
+          ),
+          ...(await yahooService.getQuotes(exchangeIds))
+        ]
       }
       if (assetClass === 'STOCK_ETF' || assetClass === 'COMMODITY') {
         return await yahooService.getQuotes(identifiers)

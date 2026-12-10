@@ -17,6 +17,8 @@ export interface YahooQuote {
   identifier: string
   price: number
   currency: string
+  /** Zeitpunkt des letzten Kurses in ms - zeigt, ob an diesem Börsenplatz gerade gehandelt wird. */
+  marketTime: number | null
 }
 
 /** Ein Batch-Call für alle Aktien/ETF/Rohstoff-Identifier gleichzeitig, statt einer Schleife. */
@@ -26,7 +28,13 @@ export async function getQuotes(identifiers: string[]): Promise<YahooQuote[]> {
   const out: YahooQuote[] = []
   for (const q of quotes) {
     if (typeof q.regularMarketPrice === 'number' && q.currency) {
-      out.push({ identifier: q.symbol, price: q.regularMarketPrice, currency: q.currency })
+      const time = q.regularMarketTime as unknown
+      out.push({
+        identifier: q.symbol,
+        price: q.regularMarketPrice,
+        currency: q.currency,
+        marketTime: time instanceof Date ? time.getTime() : null
+      })
     }
   }
   return out

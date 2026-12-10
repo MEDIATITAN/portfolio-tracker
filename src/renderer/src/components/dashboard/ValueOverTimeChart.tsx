@@ -56,6 +56,8 @@ interface ValueOverTimeChartProps {
    *  denselben Zeitraum auswertet wie das Diagramm. */
   range: TimeRange
   onRangeChange: (range: TimeRange) => void
+  /** Die Kurse sind von einer früheren Sitzung und werden gerade abgerufen. */
+  updating?: boolean
 }
 
 interface ChartPoint {
@@ -148,7 +150,8 @@ export function ValueOverTimeChart({
   expanded = false,
   onToggleExpand,
   range,
-  onRangeChange
+  onRangeChange,
+  updating = false
 }: ValueOverTimeChartProps): React.JSX.Element {
   const { theme } = useTheme()
   const isDark = theme === 'dark'
@@ -359,11 +362,20 @@ export function ValueOverTimeChart({
             : 'Keine Datenpunkte in diesem Zeitraum.'}
         </p>
       ) : (
-        <>
+        <div className="relative">
+          {/* Mit den Kursen der letzten Sitzung wäre die Linie bis eben flach und spränge dann auf
+              den heutigen Wert - deshalb während des ersten Abrufs nur angedeutet. */}
+          {updating && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center">
+              <span className="rounded bg-white/90 px-3 py-1.5 text-xs text-slate-500 shadow-sm dark:bg-slate-800/90 dark:text-slate-400">
+                Kurse werden aktualisiert …
+              </span>
+            </div>
+          )}
           <ResponsiveContainer
             width="100%"
             height={expanded ? 400 : 240}
-            className="transition-all duration-300"
+            className={`transition-all duration-300 ${updating ? 'opacity-25' : ''}`}
           >
             <AreaChart data={data} margin={{ top: 24, right: 70, left: 0, bottom: 0 }}>
               <defs>
@@ -471,7 +483,7 @@ export function ValueOverTimeChart({
               Kurse für diesen Zeitraum verfügbar).
             </p>
           )}
-        </>
+        </div>
       )}
     </div>
   )

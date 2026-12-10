@@ -72,6 +72,13 @@ export function createTransaction(input: NewTransaction): Transaction {
   return rowToTransaction(row)
 }
 
+/** Setzt Preis und Währung einer Buchung - beim Zusammenführen von Positionen in fremder Währung. */
+export function setTransactionPrice(id: number, price: number, currency: string): void {
+  getDb()
+    .prepare('UPDATE transactions SET price = ?, currency = ? WHERE id = ?')
+    .run(price, currency, id)
+}
+
 /** Hängt alle Buchungen einer Position an eine andere um - für das Zusammenführen von Doppelungen. */
 export function moveTransactions(fromPositionId: number, toPositionId: number): number {
   const result = getDb()

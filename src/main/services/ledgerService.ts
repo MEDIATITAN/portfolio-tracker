@@ -1,4 +1,6 @@
 import * as positionsRepo from '../db/positionsRepo'
+import * as historicalRepo from '../db/historicalRepo'
+import * as fxRepo from '../db/fxRepo'
 import * as transactionsRepo from '../db/transactionsRepo'
 import type { Position } from '../../shared/types'
 
@@ -57,9 +59,12 @@ export function deleteTransaction(id: number): void {
  * Schlüssel, unter dem zwei Positionen als derselbe Vermögenswert gelten - oder null, wenn sich das
  * nicht sicher entscheiden lässt und deshalb nichts zusammengeführt wird.
  *
- * Wertpapiere: ausschließlich die ISIN, die ist je Papier eindeutig. Über den Namen zu gehen wäre
- * gefährlich - "Novo Nordisk A/S" heißt bei Yahoo sowohl die dänische Aktie als auch die
- * US-Hinterlegungsaktie, die einen ganz anderen Kurs je Stück hat.
+ * Wertpapiere: die ISIN, die ist je Papier eindeutig; ohne ISIN das exakte Kürzel samt Börsenplatz
+ * (zweimal "SLI" von Hand angelegt ist derselbe Bestand). Über den Namen zu gehen wäre gefährlich -
+ * "Novo Nordisk A/S" heißt bei Yahoo sowohl die dänische Aktie als auch die US-Hinterlegungsaktie,
+ * die einen ganz anderen Kurs je Stück hat.
+ *
+ * Krypto: die Kennung - CoinGecko-ID oder, bei einem ETP, das Börsenkürzel.
  *
  * Rohstoffe haben keine ISIN; dort ist der Schlüssel das Kürzel PLUS die Mengeneinheit. 2,5 Gramm
  * und 1 Feinunze Gold sind zwar dasselbe Metall, ihre Buchungen dürfen aber nicht in einen Topf:
@@ -68,7 +73,11 @@ export function deleteTransaction(id: number): void {
  * eigenem Kurs, kein Barren.
  */
 function mergeKey(p: Position): string | null {
-  if (p.assetClass === 'STOCK_ETF') return p.isin ? `isin:${p.isin}` : null
+  if (p.assetClass === 'STOCK_ETF') {
+    if (p.isin) return `isin:${p.isin}`
+    return p.identifier ? `symbol:${p.identifier}` : null
+  }
+  if (p.assetClass === 'CRYPTO') return p.identifier ? `crypto:${p.identifier}` : null
   if (p.assetClass === 'COMMODITY')
     return p.identifier ? `commodity:${p.identifier}:${p.quantityUnit ?? ''}` : null
   return null
@@ -90,7 +99,49 @@ function mergeKey(p: Position): string | null {
  * Bestehen bleibt die Position mit den meisten Buchungen; deren Kürzel bestimmt künftig den
  * Kursabruf. Die Buchungen der anderen werden umgehängt, danach wird per FIFO neu gerechnet.
  */
-export function mergeDuplicatePositions(): { merged: number; removed: string[] } {
+/**
+ * Wie viele Einheiten `to` eine Einheit `from` am Tag `date` wert war - aus den historischen
+ * Wechselkursen, sonst aus den aktuellen; null, wenn keiner bekannt ist. Alle Kurse sind gegen den
+ * Euro gespeichert ("so viele Dollar je Euro").
+ */
+function fxFactor(from: string, to: string, date: string): number | null {
+  if (from === to) return 1
+  const perEur = (currency: string): number | null => {
+    if (currency === 'EUR') return 1
+    return (
+      historicalRepo.fxRateOnOrBefore('EUR', currency, date) ??
+      fxRepo.listFxRates().find((r) => r.base === 'EUR' && r.quote === currency)?.rate ??
+      null
+    )
+  }
+  const fromPerEur = perEur(from)
+  const toPerEur = perEur(to)
+  return fromPerEur && toPerEur ? toPerEur / fromPerEur : null
+}
+
+/**
+ * Rechnet die Buchungen einer Position in eine andere Währung um. Nötig vor dem Umhängen: FIFO
+ * rechnet Preise ohne Blick auf die Währung zusammen - ein Bitcoin-Kauf zu 48.000 Dollar neben
+ * einem zu 44.000 Euro ergäbe sonst einen Einstandspreis, der weder Dollar noch Euro ist.
+ * Gibt false zurück, wenn für eine Buchung kein Wechselkurs bekannt ist; dann bleibt alles, wie es war.
+ */
+function convertTransactions(positionId: number, currency: string): boolean {
+  const transactions = transactionsRepo.listTransactionsByPosition(positionId)
+  const factors = transactions.map((t) => fxFactor(t.currency, currency, t.date))
+  if (factors.some((f) => f === null)) return false
+  transactions.forEach((t, i) => {
+    if (t.currency !== currency)
+      transactionsRepo.setTransactionPrice(t.id, t.price * factors[i]!, currency)
+  })
+  return true
+}
+
+export function mergeDuplicatePositions(): {
+  merged: number
+  removed: string[]
+  /** Welche Position in welcher aufgegangen ist. */
+  mergedInto: { from: number; to: number }[]
+} {
   const groups = new Map<string, Position[]>()
   for (const p of positionsRepo.listPositions()) {
     if (!p.hasTransactions) continue
@@ -103,17 +154,29 @@ export function mergeDuplicatePositions(): { merged: number; removed: string[] }
 
   let merged = 0
   const removed: string[] = []
+  const mergedInto: { from: number; to: number }[] = []
   for (const [, group] of groups) {
     if (group.length < 2) continue
     const sorted = [...group].sort(
       (a, b) =>
         transactionsRepo.countTransactionsForPosition(b.id) -
-        transactionsRepo.countTransactionsForPosition(a.id)
+          transactionsRepo.countTransactionsForPosition(a.id) ||
+        // Bei Gleichstand bleibt die ältere - das ist die, die man kennt.
+        a.id - b.id
     )
     const keep = sorted[0]
     const notes = keep.notes ? [keep.notes] : []
+    let movedAny = false
     for (const drop of sorted.slice(1)) {
+      if (!convertTransactions(drop.id, keep.currency)) {
+        console.error(
+          `Kein Wechselkurs ${drop.currency} -> ${keep.currency}: ${drop.name} bleibt getrennt`
+        )
+        continue
+      }
       transactionsRepo.moveTransactions(drop.id, keep.id)
+      movedAny = true
+      mergedInto.push({ from: drop.id, to: keep.id })
       // Notiz mitnehmen, bevor die Position gelöscht wird - sonst ginge der Vermerk verloren,
       // woher ein Bestand stammt.
       if (drop.notes && !notes.includes(drop.notes)) notes.push(drop.notes)
@@ -121,12 +184,13 @@ export function mergeDuplicatePositions(): { merged: number; removed: string[] }
       removed.push(`${drop.identifier ?? drop.name} -> ${keep.identifier ?? keep.name}`)
       merged++
     }
+    if (!movedAny) continue
     if (notes.length > (keep.notes ? 1 : 0)) {
       positionsRepo.updatePosition({ id: keep.id, notes: notes.join(' / ') })
     }
     recomputePosition(keep.id)
   }
-  return { merged, removed }
+  return { merged, removed, mergedInto }
 }
 
 /**
@@ -155,4 +219,27 @@ export function migrateExistingPositionsToTransactions(): void {
       notes: 'Eröffnungsbestand (vor Einführung der Transaktionshistorie)'
     })
   }
+}
+
+/**
+ * Nach dem Anlegen oder Bearbeiten: gibt es denselben Vermögenswert schon, wandert der neue Bestand
+ * in die bestehende Position - wer einen zweiten Bitcoin-Kauf einträgt, will eine Bitcoin-Zeile mit
+ * zwei Käufen, nicht zwei Zeilen. Gibt die Position zurück, in der der Bestand jetzt liegt.
+ *
+ * Damit Bestände zusammengehen können, brauchen beide Seiten Buchungen; frisch im Formular
+ * angelegte Positionen bekommen ihre Eröffnungsbuchung deshalb gleich hier statt erst beim
+ * nächsten Start. Eine Position ganz ohne Kaufpreis bleibt getrennt - ihr Bestand lässt sich nicht
+ * als Kauf verbuchen, ohne einen Preis zu erfinden.
+ */
+export function absorbIntoExisting(position: Position): Position {
+  const key = mergeKey(position)
+  if (!key) return position
+  const twins = positionsRepo
+    .listPositions()
+    .filter((p) => p.id !== position.id && mergeKey(p) === key)
+  if (twins.length === 0) return position
+  migrateExistingPositionsToTransactions()
+  const { mergedInto } = mergeDuplicatePositions()
+  const target = mergedInto.find((m) => m.from === position.id)?.to ?? position.id
+  return positionsRepo.getPositionById(target)
 }
