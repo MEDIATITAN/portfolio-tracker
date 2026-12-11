@@ -1,6 +1,6 @@
 {
   "name": "portfolio-tracker",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "Lokaler Portfolio-Tracker für Aktien, Krypto, Rohstoffe und Cash",
   "main": "./out/main/index.js",
   "author": "MEDIATITAN",
