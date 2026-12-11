@@ -55,6 +55,8 @@ interface ValueOverTimeChartProps {
   /** Gewählter Zeitraum. Von außen gesteuert, damit die Gewinner/Verlierer-Liste daneben
    *  denselben Zeitraum auswertet wie das Diagramm. */
   range: TimeRange
+  /** Rendite der heutigen Bestände im Zeitraum, um Zukäufe bereinigt (rangeReturnPercent). */
+  rangeReturnPercent?: number | null
   onRangeChange: (range: TimeRange) => void
   /** Die Kurse sind von einer früheren Sitzung und werden gerade abgerufen. */
   updating?: boolean
@@ -150,6 +152,7 @@ export function ValueOverTimeChart({
   expanded = false,
   onToggleExpand,
   range,
+  rangeReturnPercent = null,
   onRangeChange,
   updating = false
 }: ValueOverTimeChartProps): React.JSX.Element {
@@ -277,7 +280,14 @@ export function ValueOverTimeChart({
         )
       : null
   const useCostBasisReturn = latestPurchaseMs !== null && cutoff <= latestPurchaseMs
-  const displayPercent = useCostBasisReturn ? gainLossPercent : rangeChangePercent
+  // Mit Kauf im Zeitraum: bei "Alle" die Rendite seit Kauf, sonst die um Zukäufe bereinigte
+  // Zeitraum-Rendite - früher stand hier überall die Rendite seit Kauf, alle Zeiträume zeigten
+  // dadurch dieselbe Zahl.
+  const displayPercent = useCostBasisReturn
+    ? range === 'ALL'
+      ? gainLossPercent
+      : (rangeReturnPercent ?? gainLossPercent)
+    : rangeChangePercent
   const rangeChangeLabel = RANGE_SUBTITLES[range]
   // Ohne Prozentzahl (zu wenig Daten) bleibt es bei Grün - eine rote Kurve würde einen
   // Verlust behaupten, den niemand gemessen hat.

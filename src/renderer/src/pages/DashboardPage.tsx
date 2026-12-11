@@ -4,6 +4,7 @@ import { displayClass } from '@shared/displayClass'
 import { NetWorthCard } from '../components/dashboard/NetWorthCard'
 import { BreakdownDonut } from '../components/dashboard/BreakdownDonut'
 import { ValueOverTimeChart } from '../components/dashboard/ValueOverTimeChart'
+import { rangeReturnPercent } from '../lib/rangeReturn'
 import { TopMovers } from '../components/dashboard/TopMovers'
 import { HoldingsList } from '../components/dashboard/HoldingsList'
 import { RefreshButton } from '../components/common/RefreshButton'
@@ -229,6 +230,12 @@ export function DashboardPage({
             expanded={expandedHero === 'time'}
             onToggleExpand={toggleHero('time')}
             range={range}
+            rangeReturnPercent={rangeReturnPercent(
+              filteredValues,
+              historicalData?.prices ?? [],
+              historicalData?.fxRates ?? [],
+              range
+            )}
             onRangeChange={setRange}
             updating={
               refreshPrices.isPending &&
