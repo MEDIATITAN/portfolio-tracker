@@ -3,6 +3,7 @@ import type { SymbolSearchResult } from '@shared/types'
 import type { DisplayClass } from '@shared/displayClass'
 import { useSearchQuotes, useSymbolSearch } from '../../lib/queries'
 import { formatMoney } from '../../lib/format'
+import { exchangeName } from '../../lib/exchangeNames'
 import { inputClass } from './formStyles'
 
 interface SymbolSearchInputProps {
@@ -78,7 +79,7 @@ export function SymbolSearchInput({
                     </span>
                     {(r.exchange || r.sector) && (
                       <span className="truncate text-xs text-slate-400 dark:text-slate-500">
-                        {[r.exchange, r.sector].filter(Boolean).join(' · ')}
+                        {[exchangeName(r.exchange), r.sector].filter(Boolean).join(' · ')}
                       </span>
                     )}
                   </span>

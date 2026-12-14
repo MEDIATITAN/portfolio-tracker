@@ -139,12 +139,15 @@ export function PositionForm({
   const [form, setForm] = useState<NewPosition>(initial ? toNewPosition(initial) : emptyForm())
   /** Eingabehilfe "Gesamt investiert" - siehe handleInvestedChange weiter unten. */
   const [investedText, setInvestedText] = useState<string | null>(null)
+  /** Kennung frei eingetippt statt aus der Suche gewählt - dann gibt es oft keinen Kurs. */
+  const [typedFreely, setTypedFreely] = useState(false)
 
   useEffect(() => {
     setForm(initial ? toNewPosition(initial) : emptyForm())
     // Auch die Eingabehilfe zurücksetzen - sonst würde ein für die vorige Position eingetippter
     // Gesamtbetrag auf die neue angewandt.
     setInvestedText(null)
+    setTypedFreely(false)
   }, [initial])
 
   const formClass = displayClass(form)
@@ -204,9 +207,11 @@ export function PositionForm({
   function handleSymbolText(text: string): void {
     const value = text.trim() || null
     setForm((prev) => ({ ...prev, symbol: value, identifier: value, quantityUnit: null }))
+    setTypedFreely(value !== null)
   }
 
   function handleSymbolSelect(result: SymbolSearchResult): void {
+    setTypedFreely(false)
     setForm((prev) => ({
       ...prev,
       symbol: result.symbol,
@@ -335,6 +340,12 @@ export function PositionForm({
                   : 'z.B. Apple, SAP, oder WKN…'
             }
           />
+          {typedFreely && (
+            <span className="mt-1 block text-xs font-normal text-amber-600 dark:text-amber-400">
+              Bitte einen Treffer aus der Liste auswählen. Eine frei eingetippte Kennung bekommt
+              meist keinen Kurs. Keine Treffer? WKN oder Namen prüfen.
+            </span>
+          )}
           {isBond && (
             <span className="mt-1 block text-xs font-normal text-slate-500 dark:text-slate-400">
               Kurse kommen von onvista. Yahoo führt einzelne Anleihen nicht.
