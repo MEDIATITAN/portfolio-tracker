@@ -8,6 +8,7 @@ import { registerSavingsPlanHandlers } from './savingsPlanHandlers'
 import { registerTransactionsHandlers } from './transactionsHandlers'
 import { registerAnalyseHandlers } from './analyseHandlers'
 import { registerProfilesHandlers } from './profilesHandlers'
+import { registerSimulationHandlers } from './simulationHandlers'
 
 export function registerIpcHandlers(): void {
   registerPositionsHandlers()
@@ -20,4 +21,5 @@ export function registerIpcHandlers(): void {
   registerTransactionsHandlers()
   registerAnalyseHandlers()
   registerProfilesHandlers()
+  registerSimulationHandlers()
 }

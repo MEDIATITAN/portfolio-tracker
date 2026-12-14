@@ -5,6 +5,7 @@ import type {
   CustomBenchmarkModelUpdate,
   NewCustomBenchmarkModel
 } from '../shared/benchmarkCalc'
+import type { NewSimulationScenario, SimulationScenarioUpdate } from '../shared/simulation'
 import type {
   AnalysisPrepareProgress,
   BrokerFormat,
@@ -114,6 +115,14 @@ const api: PortfolioApi = {
     updateModel: (input: CustomBenchmarkModelUpdate) =>
       ipcRenderer.invoke('analyse:models:update', input),
     deleteModel: (id: number) => ipcRenderer.invoke('analyse:models:delete', id)
+  },
+  simulation: {
+    listScenarios: () => ipcRenderer.invoke('simulation:scenarios:list'),
+    createScenario: (input: NewSimulationScenario) =>
+      ipcRenderer.invoke('simulation:scenarios:create', input),
+    updateScenario: (input: SimulationScenarioUpdate) =>
+      ipcRenderer.invoke('simulation:scenarios:update', input),
+    deleteScenario: (id: number) => ipcRenderer.invoke('simulation:scenarios:delete', id)
   }
 }
 

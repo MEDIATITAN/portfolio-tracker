@@ -6,6 +6,7 @@ import type {
 } from '@shared/benchmarkCalc'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
+import type { NewSimulationScenario, SimulationScenarioUpdate } from '@shared/simulation'
 import type {
   BrokerFormat,
   BudgetItemUpdate,
@@ -337,6 +338,35 @@ export function useUpdateCustomModel() {
 
 export function useDeleteCustomModel() {
   return useCustomModelMutation((id: number) => api.analyse.deleteModel(id))
+}
+
+export function useSimulationScenarios() {
+  return useQuery({
+    queryKey: ['simulationScenarios'],
+    queryFn: () => api.simulation.listScenarios()
+  })
+}
+
+function useScenarioMutation<TInput, TResult>(fn: (input: TInput) => Promise<TResult>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['simulationScenarios'] })
+  })
+}
+
+export function useCreateScenario() {
+  return useScenarioMutation((input: NewSimulationScenario) => api.simulation.createScenario(input))
+}
+
+export function useUpdateScenario() {
+  return useScenarioMutation((input: SimulationScenarioUpdate) =>
+    api.simulation.updateScenario(input)
+  )
+}
+
+export function useDeleteScenario() {
+  return useScenarioMutation((id: number) => api.simulation.deleteScenario(id))
 }
 
 export function useRefreshPrices() {

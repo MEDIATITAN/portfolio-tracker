@@ -213,6 +213,17 @@ CREATE TABLE IF NOT EXISTS cash_balance_history (
   note         TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_cash_balance_history_position_id ON cash_balance_history(position_id);
+
+-- Gespeicherte Szenarien des Simulationsbereichs. Die Angaben je Position (Zielkurs oder
+-- Veränderung in Prozent) stehen als JSON in einer Spalte, Schlüssel ist die Positions-ID.
+-- Gelöschte Positionen hinterlassen dort nur einen Eintrag, der beim Rechnen ins Leere läuft.
+CREATE TABLE IF NOT EXISTS simulation_scenarios (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL,
+  adjustments TEXT NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
 `
 
 export const SEED_SETTINGS: Record<string, string> = {

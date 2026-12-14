@@ -7,6 +7,7 @@ import { AnalysePage } from './pages/AnalysePage'
 import { TransactionsPage } from './pages/TransactionsPage'
 import { BudgetPage } from './pages/BudgetPage'
 import { SavingsPlansPage } from './pages/SavingsPlansPage'
+import { SimulationPage } from './pages/SimulationPage'
 import { Sidebar } from './components/layout/Sidebar'
 import { ThemeProvider } from './lib/ThemeContext'
 import type { ClassFilter, Page } from './lib/navigation'
@@ -42,6 +43,7 @@ function AppShell(): React.JSX.Element {
         onNavigateTransactions={() => setPage('transactions')}
         onNavigateBudget={() => setPage('budget')}
         onNavigateSavingsPlans={() => setPage('savingsPlans')}
+        onNavigateSimulation={() => setPage('simulation')}
       />
       <main className="min-w-0 flex-1 overflow-y-auto">
         {page === 'dashboard' && (
@@ -56,6 +58,7 @@ function AppShell(): React.JSX.Element {
         {page === 'transactions' && <TransactionsPage />}
         {page === 'budget' && <BudgetPage />}
         {page === 'savingsPlans' && <SavingsPlansPage />}
+        {page === 'simulation' && <SimulationPage />}
       </main>
     </div>
   )

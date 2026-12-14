@@ -54,6 +54,7 @@ interface SidebarProps {
   onNavigateTransactions: () => void
   onNavigateBudget: () => void
   onNavigateSavingsPlans: () => void
+  onNavigateSimulation: () => void
 }
 
 const ASSET_CLASSES = DISPLAY_CLASS_ORDER
@@ -123,6 +124,26 @@ function HistoryIcon(): React.JSX.Element {
   )
 }
 
+/** Regler - an einzelnen Kursen drehen und sehen, was passiert. */
+function SimulationIcon(): React.JSX.Element {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4 shrink-0"
+    >
+      <path d="M4 4v12M10 4v12M16 4v12" />
+      <circle cx="4" cy="12" r="1.8" fill="currentColor" />
+      <circle cx="10" cy="7" r="1.8" fill="currentColor" />
+      <circle cx="16" cy="10" r="1.8" fill="currentColor" />
+    </svg>
+  )
+}
+
 /** Zwei Linien nebeneinander - der eigene Verlauf gegen einen Vergleichsmaßstab. */
 function AnalyseIcon(): React.JSX.Element {
   return (
@@ -168,7 +189,8 @@ export function Sidebar({
   onNavigateAnalyse,
   onNavigateTransactions,
   onNavigateBudget,
-  onNavigateSavingsPlans
+  onNavigateSavingsPlans,
+  onNavigateSimulation
 }: SidebarProps): React.JSX.Element {
   const [assetClassesOpen, setAssetClassesOpen] = useState(true)
   const { theme, toggleTheme } = useTheme()
@@ -281,6 +303,19 @@ export function Sidebar({
         >
           <AnalyseIcon />
           <span>Analyse</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onNavigateSimulation}
+          className={`mt-1 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${
+            page === 'simulation'
+              ? 'bg-blue-500/15 text-blue-400'
+              : 'text-slate-300 hover:bg-slate-800'
+          }`}
+        >
+          <SimulationIcon />
+          <span>Simulation</span>
         </button>
 
         <button

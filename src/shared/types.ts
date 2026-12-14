@@ -7,6 +7,11 @@ import type {
   NewCustomBenchmarkModel,
   SeriesPoint
 } from './benchmarkCalc'
+import type {
+  NewSimulationScenario,
+  SimulationScenario,
+  SimulationScenarioUpdate
+} from './simulation'
 export type AssetClass = 'STOCK_ETF' | 'CRYPTO' | 'COMMODITY' | 'CASH_OTHER'
 export type SecurityType = 'STOCK' | 'ETF'
 export type CashSubType = 'CASH' | 'BOND' | 'REAL_ESTATE' | 'OTHER'
@@ -486,5 +491,11 @@ export interface PortfolioApi {
     createModel(input: NewCustomBenchmarkModel): Promise<CustomBenchmarkModel>
     updateModel(input: CustomBenchmarkModelUpdate): Promise<CustomBenchmarkModel>
     deleteModel(id: number): Promise<void>
+  }
+  simulation: {
+    listScenarios(): Promise<SimulationScenario[]>
+    createScenario(input: NewSimulationScenario): Promise<SimulationScenario>
+    updateScenario(input: SimulationScenarioUpdate): Promise<SimulationScenario>
+    deleteScenario(id: number): Promise<void>
   }
 }
