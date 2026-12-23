@@ -1,4 +1,5 @@
 import { handle } from './handle'
+import { classifyNewPosition } from '../services/commodityEtcService'
 import * as positionsRepo from '../db/positionsRepo'
 import * as snapshotsRepo from '../db/snapshotsRepo'
 import * as cashBalanceRepo from '../db/cashBalanceRepo'
@@ -24,7 +25,7 @@ export function registerPositionsHandlers(): void {
   handle('cashHistory:list', () => cashBalanceRepo.listAll())
 
   handle('positions:create', async (_event, input: NewPosition) => {
-    const created = positionsRepo.createPosition(input)
+    const created = positionsRepo.createPosition(classifyNewPosition(input))
     cashBalanceService.recordBalanceChange(null, created, 'MANUAL')
     const position = ledgerService.absorbIntoExisting(created)
     await priceService.ensureHistoricalData(position)

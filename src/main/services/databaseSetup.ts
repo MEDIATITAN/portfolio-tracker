@@ -1,6 +1,7 @@
 import { getDb } from '../db'
 import { mergeDuplicatePositions, migrateExistingPositionsToTransactions } from './ledgerService'
 import { backfillOpeningBalances } from './cashBalanceService'
+import { migrateCommodityEtcs } from './commodityEtcService'
 
 /**
  * Öffnet die Datenbank des aktiven Profils und bringt sie auf den Stand der App. Läuft beim Start
@@ -10,6 +11,10 @@ import { backfillOpeningBalances } from './cashBalanceService'
 export function prepareDatabase(): void {
   // DB-Schema initialisieren, bevor IPC-Handler darauf zugreifen.
   getDb()
+  // Rohstoff-ETCs, die unter Aktien & ETFs angelegt wurden, zu den Rohstoffen - vor dem
+  // Zusammenführen, weil die Anlageklasse in dessen Schlüssel eingeht.
+  const etcs = migrateCommodityEtcs()
+  if (etcs > 0) console.log(`${etcs} Rohstoff-ETC(s) zu den Rohstoffen verschoben`)
   migrateExistingPositionsToTransactions()
   // Derselbe Vermögenswert kann doppelt liegen: ein Wertpapier aus zwei Broker-Importen unter
   // verschiedenen Börsenplätzen ('IWDA.L' gegen 'IWDA.AS'), oder ein Rohstoff, der zweimal von Hand

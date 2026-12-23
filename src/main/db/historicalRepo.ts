@@ -189,3 +189,20 @@ export function listAllHistoricalFxRates(): HistoricalFxRow[] {
     .all() as unknown as HistoricalFxRow[]
   return rows
 }
+
+/** Jüngstes Datum der gespeicherten Wechselkursreihe EUR -> quote, oder null. */
+export function latestFxDate(quote: string): string | null {
+  const row = getDb()
+    .prepare("SELECT MAX(date) AS d FROM historical_fx_rates WHERE base = 'EUR' AND quote = ?")
+    .get(quote) as { d: string | null } | undefined
+  return row?.d ?? null
+}
+
+/** Fremdwährungen, in denen Kursreihen vorliegen, je mit dem frühesten Datum. */
+export function listHistoricalCurrencies(): { currency: string; earliest: string }[] {
+  return getDb()
+    .prepare(
+      "SELECT currency, MIN(date) AS earliest FROM historical_prices WHERE currency <> 'EUR' GROUP BY currency"
+    )
+    .all() as unknown as { currency: string; earliest: string }[]
+}

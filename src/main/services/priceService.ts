@@ -178,11 +178,32 @@ async function ensureCurrentHistories(): Promise<void> {
   }
 }
 
+/**
+ * Verlängert die historischen Wechselkurse bis heute.
+ *
+ * Bisher kamen sie nur zusammen mit einer neu geladenen Kursreihe. Bleibt die Kursreihe dank der
+ * täglichen Abrufe aktuell, wurde der Wechselkurs nie verlängert: Tencent (HKD) rechnete den
+ * gestrigen Kurs mit dem Wechselkurs vom September um und stand so +14 % statt +4,6 % im Plus.
+ */
+async function ensureCurrentFxHistory(): Promise<void> {
+  for (const { currency, earliest } of historicalRepo.listHistoricalCurrencies()) {
+    const latest = historicalRepo.latestFxDate(currency)
+    if (latest !== null && latest >= staleBefore(3)) continue
+    try {
+      const points = await fxService.getHistoricalRates('EUR', currency, latest ?? earliest)
+      historicalRepo.upsertHistoricalFxRates('EUR', currency, points)
+    } catch (err) {
+      console.error(`Wechselkurse für ${currency} konnten nicht verlängert werden:`, err)
+    }
+  }
+}
+
 export async function refreshAll(): Promise<RefreshResult> {
   await resolveBondIdentifiers()
   await enrichBondPositions()
   await ensureIntradayData()
   await ensureCurrentHistories()
+  await ensureCurrentFxHistory()
   const identifiers = positionsRepo.listDistinctIdentifiers()
   // Einzelne Anleihen tragen ein "BOND:"-Präfix und gehen zu onvista, nicht zu Yahoo - siehe
   // shared/bonds.ts. Anleihen-ETFs sind davon nicht betroffen, die haben ein normales Kürzel.
